@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Fighting Game</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Train a boxer, write the fight plan, and watch him carry it out.">
+  <!-- For people who get the link, not for search engines. -->
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b0a14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Fighting Game">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage"><canvas id="screen" width="270" height="600" aria-label="Fighting Game"></canvas></main>
+
+  <section id="loading">
+    <h1>FIGHTING GAME</h1>
+    <div id="bar"><div id="done"></div></div>
+    <p id="message">Loading...</p>
+  </section>
+
+  <dialog id="note">
+    <p id="note-text"></p>
+    <button id="note-ok">OK</button>
+  </dialog>
+
+  <dialog id="ask">
+    <form method="dialog">
+      <label id="ask-title" for="ask-text"></label>
+      <input id="ask-text" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+      <div><button type="button" id="ask-cancel">Cancel</button><button type="submit" id="ask-ok">OK</button></div>
+    </form>
+  </dialog>
+
+  <noscript>This game needs JavaScript.</noscript>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

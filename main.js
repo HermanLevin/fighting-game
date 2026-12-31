@@ -1,0 +1,197 @@
+// Shows the game's picture, passes taps in and keeps the save. The game itself is C#: see Page.cs.
+
+const Width = 270, Height = 600;
+
+// Between two pictures of a page where nothing moves. It saves the battery.
+const IdleMs = 100;
+
+const SaveKey = "fighting-game/fighters";
+const NoteKey = "fighting-game/note";
+
+const $ = id => document.getElementById(id);
+const screen = $("screen");
+const brush = screen.getContext("2d", { alpha: false });
+const picture = brush.createImageData(Width, Height);
+const dotsOfPicture = new Uint8Array(picture.data.buffer);
+
+// ---- What the game asks of the page ----
+
+const page = {
+  show(rgba) {
+    rgba.copyTo(dotsOfPicture);
+    brush.putImageData(picture, 0, 0);
+  },
+
+  load() {
+    try { return localStorage.getItem(SaveKey) ?? ""; } catch { return ""; }
+  },
+
+  store(text) {
+    try { localStorage.setItem(SaveKey, text); return true; } catch { return false; }
+  },
+
+  askForText(title, now, longest) {
+    $("ask-title").textContent = title;
+    $("ask-text").value = now;
+    $("ask-text").maxLength = longest;
+    $("ask-text").placeholder = `A to Z, up to ${longest} letters`;
+    $("ask").showModal();
+    $("ask-text").focus();
+    $("ask-text").setSelectionRange(now.length, now.length);
+  }
+};
+
+// ---- The picture on the screen ----
+
+/** As big as fits. If there is room, every pixel of ours becomes a whole number of real ones. */
+function fit() {
+  const room = $("stage").getBoundingClientRect();
+  const dots = window.devicePixelRatio || 1;
+  let scale = Math.min(room.width / Width, room.height / Height);
+  const whole = Math.floor(scale * dots) / dots;
+  if (whole > 0 && whole / scale > 0.94) scale = whole;
+  screen.style.width = `${Width * scale}px`;
+  screen.style.height = `${Height * scale}px`;
+}
+
+function fail(text) {
+  $("loading").hidden = false;
+  $("loading").style.display = "flex";
+  $("bar").hidden = true;
+  $("message").textContent = text;
+}
+
+// ---- Running ----
+
+let game, last = 0, timer = 0, frame = 0, awake = null, wantsAwake = false;
+
+function draw() {
+  clearTimeout(timer);
+  cancelAnimationFrame(frame);
+
+  // Capped, so coming back to the page does not fast-forward the fight.
+  const now = performance.now();
+  const ms = Math.min(IdleMs, now - last);
+  last = now;
+
+  let state;
+  try {
+    state = game.Frame(ms);
+  } catch (error) {
+    console.error(error);
+    fail("Something went wrong. Your fighter is saved. Please load the page again.");
+    return;
+  }
+
+  keepAwake((state & 2) !== 0);
+  if (state & 1) frame = requestAnimationFrame(draw);
+  else timer = setTimeout(() => frame = requestAnimationFrame(draw), IdleMs);
+}
+
+/** Only a fight keeps the phone awake: nobody touches the screen while they watch it. */
+async function keepAwake(wanted) {
+  if (wanted === wantsAwake) return;
+  wantsAwake = wanted;
+  try {
+    if (wanted) {
+      const lock = await navigator.wakeLock?.request("screen");
+      if (wantsAwake) awake = lock; else lock?.release();
+    } else {
+      awake?.release();
+      awake = null;
+    }
+  } catch { /* The phone may say no, for example when the battery is low. */ }
+}
+
+function listen() {
+  addEventListener("resize", fit);
+
+  // A click and not the first touch, because an iPhone only opens its keyboard after a full tap.
+  screen.addEventListener("click", e => {
+    const area = screen.getBoundingClientRect();
+    game.Tap(Math.floor((e.clientX - area.left) * Width / area.width), Math.floor((e.clientY - area.top) * Height / area.height));
+
+    // Show the answer now, and start it at its beginning.
+    last = performance.now();
+    draw();
+  });
+
+  $("ask").addEventListener("submit", () => { game.Typed($("ask-text").value); draw(); });
+  $("ask-cancel").addEventListener("click", () => $("ask").close());
+
+  // The browser's back button goes one step back in the game, and leaves the page from the menu.
+  history.pushState(null, "");
+  addEventListener("popstate", () => {
+    if ($("ask").open) $("ask").close();
+    else if (!game.Back()) { history.back(); return; }
+    history.pushState(null, "");
+    draw();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    wantsAwake = false; // The browser takes the lock away when the page is hidden.
+    last = performance.now();
+    draw();
+  });
+}
+
+// ---- Before the first fighter ----
+
+/** What somebody should know before making a fighter, or nothing. */
+function noteFor(agent) {
+  if (/FBAN|FBAV|Instagram|Line\/|MicroMessenger|TikTok|Snapchat/i.test(agent)) {
+    return "This is the small browser inside another app, and it may forget your fighter. "
+      + "Better open the link in Safari or Chrome.";
+  }
+
+  const iphone = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (iphone && !installed) {
+    return "Your fighter is kept on this phone. An iPhone forgets him after a week without a visit, "
+      + "unless you tap Share, then Add to Home Screen, and play from there. Do that before you make a fighter.";
+  }
+
+  return "";
+}
+
+function showNote() {
+  let seen = false;
+  try { seen = localStorage.getItem(NoteKey) !== null; } catch { /* Then it is shown every time. */ }
+  const text = noteFor(navigator.userAgent);
+  if (seen || !text) return;
+
+  $("note-text").textContent = text;
+  $("note").showModal();
+  $("note-ok").addEventListener("click", () => {
+    $("note").close();
+    try { localStorage.setItem(NoteKey, "1"); } catch { /* As above. */ }
+  });
+}
+
+// ---- Start ----
+
+try {
+  const { dotnet } = await import("./_framework/dotnet.js");
+  const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet
+    .withModuleConfig({
+      onDownloadResourceProgress(done, all) { $("done").style.width = `${100 * done / all}%`; }
+    })
+    .create();
+
+  setModuleImports("page", page);
+  await runMain();
+  game = (await getAssemblyExports(getConfig().mainAssemblyName)).Fighting_Game.Web.Page;
+
+  fit();
+  listen();
+  $("loading").style.display = "none";
+  last = performance.now();
+  draw();
+  showNote();
+} catch (error) {
+  console.error(error);
+  fail(typeof WebAssembly === "object"
+    ? "The game could not be loaded. Check the connection and load the page again. An iPhone needs iOS 16.4 or newer."
+    : "This browser is too old for the game. A newer one will do.");
+}
