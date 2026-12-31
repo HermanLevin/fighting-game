@@ -51,6 +51,43 @@ html, body {
 #bar { width: 220px; height: 14px; border: 2px solid #4a4468; padding: 2px; }
 #done { width: 0; height: 100%; background: #d9343f; }
 
+#turn {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 24px;
+  background: #0b0a14;
+  text-align: center;
+}
+#turn[hidden] { display: none; }
+#turn h2 { margin: 0; max-width: 300px; color: #f2b632; font-size: 24px; letter-spacing: 1px; }
+#turn p { margin: 0; max-width: 320px; }
+#turn button {
+  width: min(280px, 100%);
+  padding: 14px;
+  border: 0;
+  border-radius: 0;
+  background: #3a4a8c;
+  color: inherit;
+  font: inherit;
+}
+#phone {
+  width: 74px;
+  height: 132px;
+  border: 5px solid #f4ead2;
+  border-radius: 12px;
+  background: linear-gradient(#d9343f 0 0) center / 30px 5px no-repeat;
+  animation: turn 2.6s ease-in-out infinite;
+}
+@keyframes turn {
+  0%, 25% { transform: none; }
+  60%, 100% { transform: rotate(-90deg); }
+}
+
 dialog {
   width: min(340px, 88vw);
   padding: 20px;
@@ -61,9 +98,12 @@ dialog {
 /* Near the top, because the keyboard covers the lower half. */
 #ask { margin-top: 12vh; }
 @media (max-height: 480px) {
-  #ask { margin-top: 4px; padding: 10px 14px; }
-  #ask input { margin-bottom: 10px; padding: 6px; }
-  #ask button { padding: 8px; }
+  /* All in one row: a phone on its side has little room above its keyboard. */
+  #ask { width: min(560px, 88vw); margin-top: 4px; padding: 8px 14px; }
+  #ask form { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+  #ask label { grid-column: 1 / -1; margin: 0; }
+  #ask input { margin: 0; padding: 6px; }
+  #ask button { padding: 8px 14px; }
 }
 dialog::backdrop { background: rgb(0 0 0 / .7); }
 dialog p { margin: 0 0 16px; }

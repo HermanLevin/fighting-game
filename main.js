@@ -44,16 +44,24 @@ const page = {
 // ---- The picture on the screen ----
 
 /**
- * The game is made for a phone on its side. A page cannot turn a phone, and many people have
- * locked theirs upright, so there the picture itself is turned.
+ * The game is made for a phone on its side. A page cannot turn a phone, so an upright one gets a
+ * page that asks for it, and the game waits. Many people have locked theirs upright. They can have
+ * the picture itself turned, but only when they ask: a game on its side without a word looks broken.
  */
-let turned = false;
+let turned = false, waits = false, playsOnItsSide = false;
 
 /** As big as fits. If there is room, every pixel of ours becomes a whole number of real ones. */
 function fit() {
+  // Some keyboards make the page so low that an upright phone looks like one on its side.
+  if ($("ask").open) return;
+
   const room = $("stage").getBoundingClientRect();
   const dots = window.devicePixelRatio || 1;
   turned = room.height > room.width && matchMedia("(pointer: coarse)").matches;
+  const waited = waits;
+  waits = turned && !playsOnItsSide;
+  $("turn").hidden = !waits;
+
   const [wide, high] = turned ? [room.height, room.width] : [room.width, room.height];
   let scale = Math.min(wide / Width, high / Height);
   const whole = Math.floor(scale * dots) / dots;
@@ -61,6 +69,12 @@ function fit() {
   screen.style.width = `${Width * scale}px`;
   screen.style.height = `${Height * scale}px`;
   screen.style.transform = turned ? "rotate(90deg)" : "";
+
+  if (waits) keepAwake(false);
+  else {
+    showNote();
+    if (waited) goOn();
+  }
 }
 
 function fail(text) {
@@ -77,6 +91,7 @@ let game, last = 0, timer = 0, frame = 0, awake = null, wantsAwake = false;
 function draw() {
   clearTimeout(timer);
   cancelAnimationFrame(frame);
+  if (waits) return;
 
   // Capped, so coming back to the page does not fast-forward the fight.
   const now = performance.now();
@@ -97,6 +112,12 @@ function draw() {
   else timer = setTimeout(() => frame = requestAnimationFrame(draw), IdleMs);
 }
 
+/** Time that went by without a picture does not count. */
+function goOn() {
+  last = performance.now();
+  draw();
+}
+
 /** Only a fight keeps the phone awake: nobody touches the screen while they watch it. */
 async function keepAwake(wanted) {
   if (wanted === wantsAwake) return;
@@ -113,7 +134,12 @@ async function keepAwake(wanted) {
 }
 
 function listen() {
-  addEventListener("resize", fit);
+  // Not the resize of the window: an iPhone tells that one before the page has its new size.
+  new ResizeObserver(fit).observe($("stage"));
+  $("turn-anyway").addEventListener("click", () => { playsOnItsSide = true; fit(); });
+
+  // When the keyboard is gone again.
+  $("ask").addEventListener("close", () => setTimeout(fit, 500));
 
   // A click and not the first touch, because an iPhone only opens its keyboard after a full tap.
   screen.addEventListener("click", e => {
@@ -124,8 +150,7 @@ function listen() {
     game.Tap(Math.floor(x * Width), Math.floor(y * Height));
 
     // Show the answer now, and start it at its beginning.
-    last = performance.now();
-    draw();
+    goOn();
   });
 
   $("ask").addEventListener("submit", () => { game.Typed($("ask-text").value); draw(); });
@@ -143,8 +168,7 @@ function listen() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     wantsAwake = false; // The browser takes the lock away when the page is hidden.
-    last = performance.now();
-    draw();
+    goOn();
   });
 }
 
@@ -167,7 +191,12 @@ function noteFor(agent) {
   return "";
 }
 
+let noted = false;
+
 function showNote() {
+  if (noted) return;
+  noted = true;
+
   let seen = false;
   try { seen = localStorage.getItem(NoteKey) !== null; } catch { /* Then it is shown every time. */ }
   const text = noteFor(navigator.userAgent);
@@ -195,12 +224,10 @@ try {
   await runMain();
   game = (await getAssemblyExports(getConfig().mainAssemblyName)).Fighting_Game.Web.Page;
 
+  $("loading").style.display = "none";
   fit();
   listen();
-  $("loading").style.display = "none";
-  last = performance.now();
-  draw();
-  showNote();
+  goOn();
 } catch (error) {
   console.error(error);
   fail(typeof WebAssembly === "object"
