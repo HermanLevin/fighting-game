@@ -1,6 +1,6 @@
 // Shows the game's picture, passes taps in and keeps the save. The game itself is C#: see Page.cs.
 
-const Width = 270, Height = 600;
+const Width = 800, Height = 360;
 
 // Between two pictures of a page where nothing moves. It saves the battery.
 const IdleMs = 100;
@@ -43,15 +43,24 @@ const page = {
 
 // ---- The picture on the screen ----
 
+/**
+ * The game is made for a phone on its side. A page cannot turn a phone, and many people have
+ * locked theirs upright, so there the picture itself is turned.
+ */
+let turned = false;
+
 /** As big as fits. If there is room, every pixel of ours becomes a whole number of real ones. */
 function fit() {
   const room = $("stage").getBoundingClientRect();
   const dots = window.devicePixelRatio || 1;
-  let scale = Math.min(room.width / Width, room.height / Height);
+  turned = room.height > room.width && matchMedia("(pointer: coarse)").matches;
+  const [wide, high] = turned ? [room.height, room.width] : [room.width, room.height];
+  let scale = Math.min(wide / Width, high / Height);
   const whole = Math.floor(scale * dots) / dots;
   if (whole > 0 && whole / scale > 0.94) scale = whole;
   screen.style.width = `${Width * scale}px`;
   screen.style.height = `${Height * scale}px`;
+  screen.style.transform = turned ? "rotate(90deg)" : "";
 }
 
 function fail(text) {
@@ -109,7 +118,10 @@ function listen() {
   // A click and not the first touch, because an iPhone only opens its keyboard after a full tap.
   screen.addEventListener("click", e => {
     const area = screen.getBoundingClientRect();
-    game.Tap(Math.floor((e.clientX - area.left) * Width / area.width), Math.floor((e.clientY - area.top) * Height / area.height));
+    const [x, y] = turned
+      ? [(e.clientY - area.top) / area.height, (area.right - e.clientX) / area.width]
+      : [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
+    game.Tap(Math.floor(x * Width), Math.floor(y * Height));
 
     // Show the answer now, and start it at its beginning.
     last = performance.now();

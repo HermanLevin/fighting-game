@@ -16,17 +16,23 @@ html, body {
   touch-action: none;
 }
 
-/* Below the camera and above the line at the bottom of an iPhone. */
+/* Beside the camera and above the line at the bottom of an iPhone. A twentieth of our picture is
+   empty at the left and the right, so that much of it may lie under them. */
 #stage {
   position: fixed;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  inset: env(safe-area-inset-top) max(0px, env(safe-area-inset-right) - 4.6vw) env(safe-area-inset-bottom) max(0px, env(safe-area-inset-left) - 4.6vw);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+/* An upright phone shows the picture turned, so its left side is at the top. */
+@media (orientation: portrait) {
+  #stage { inset: max(0px, env(safe-area-inset-top) - 4.6vh) env(safe-area-inset-right) max(0px, env(safe-area-inset-bottom) - 4.6vh) env(safe-area-inset-left); }
+}
+
 /* No smoothing, or pixel art turns to mush. main.js sets the size. */
-#screen { display: block; image-rendering: pixelated; }
+#screen { display: block; flex: none; image-rendering: pixelated; }
 
 #loading {
   position: fixed;
@@ -54,6 +60,11 @@ dialog {
 }
 /* Near the top, because the keyboard covers the lower half. */
 #ask { margin-top: 12vh; }
+@media (max-height: 480px) {
+  #ask { margin-top: 4px; padding: 10px 14px; }
+  #ask input { margin-bottom: 10px; padding: 6px; }
+  #ask button { padding: 8px; }
+}
 dialog::backdrop { background: rgb(0 0 0 / .7); }
 dialog p { margin: 0 0 16px; }
 dialog label { display: block; margin-bottom: 8px; color: #f2b632; }
