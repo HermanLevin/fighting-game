@@ -6,6 +6,7 @@ const Width = 800, Height = 360;
 const IdleMs = 100;
 
 const SaveKey = "fighting-game/fighters";
+const FriendsKey = "fighting-game/friends";
 const NoteKey = "fighting-game/note";
 
 const $ = id => document.getElementById(id);
@@ -30,15 +31,46 @@ const page = {
     try { localStorage.setItem(SaveKey, text); return true; } catch { return false; }
   },
 
-  askForText(title, now, longest) {
+  loadFriends() {
+    try { return localStorage.getItem(FriendsKey) ?? ""; } catch { return ""; }
+  },
+
+  storeFriends(text) {
+    try { localStorage.setItem(FriendsKey, text); return true; } catch { return false; }
+  },
+
+  askForText(title, now, longest, hint) {
     $("ask-title").textContent = title;
     $("ask-text").value = now;
     $("ask-text").maxLength = longest;
-    $("ask-text").placeholder = `A to Z, up to ${longest} letters`;
+    $("ask-text").placeholder = hint;
     $("ask").showModal();
     $("ask-text").focus();
     $("ask-text").setSelectionRange(now.length, now.length);
-  }
+  },
+
+  /** The old way first: it says at once whether it worked, and the game is waiting for that. */
+  copy(text) {
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+    document.body.append(field);
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(0, text.length);
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch { }
+    field.remove();
+    if (!copied && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => { });
+      return true;
+    }
+    return copied;
+  },
+
+  canShare: () => typeof navigator.share === "function" && matchMedia("(pointer: coarse)").matches,
+
+  // Closing the list of apps without choosing one counts as an error.
+  share(text) { navigator.share({ text }).catch(() => { }); }
 };
 
 // ---- The picture on the screen ----
