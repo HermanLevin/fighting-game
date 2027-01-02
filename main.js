@@ -17,27 +17,27 @@ const dotsOfPicture = new Uint8Array(picture.data.buffer);
 
 // ---- What the game asks of the page ----
 
+/** What is saved, as this tab last saw it. Another tab can change it. */
+const known = {};
+
+function read(key) {
+  try { return known[key] = localStorage.getItem(key); } catch { return null; }
+}
+
+function write(key, text) {
+  try { localStorage.setItem(key, text); known[key] = text; return true; } catch { return false; }
+}
+
 const page = {
   show(rgba) {
     rgba.copyTo(dotsOfPicture);
     brush.putImageData(picture, 0, 0);
   },
 
-  load() {
-    try { return localStorage.getItem(SaveKey) ?? ""; } catch { return ""; }
-  },
-
-  store(text) {
-    try { localStorage.setItem(SaveKey, text); return true; } catch { return false; }
-  },
-
-  loadFriends() {
-    try { return localStorage.getItem(FriendsKey) ?? ""; } catch { return ""; }
-  },
-
-  storeFriends(text) {
-    try { localStorage.setItem(FriendsKey, text); return true; } catch { return false; }
-  },
+  load: () => read(SaveKey) ?? "",
+  store: text => write(SaveKey, text),
+  loadFriends: () => read(FriendsKey) ?? "",
+  storeFriends: text => write(FriendsKey, text),
 
   askForText(title, now, longest, hint) {
     $("ask-title").textContent = title;
@@ -110,6 +110,7 @@ function fit() {
 }
 
 function fail(text) {
+  window.starting.done();
   $("loading").hidden = false;
   $("loading").style.display = "flex";
   $("bar").hidden = true;
@@ -119,6 +120,17 @@ function fail(text) {
 // ---- Running ----
 
 let game, last = 0, timer = 0, frame = 0, awake = null, wantsAwake = false;
+
+/**
+ * Before the game does anything: did another tab save? Asked here and not with the browser's "storage"
+ * event, because a tab that slept may hear of it too late.
+ */
+function catchUp() {
+  const before = { ...known };
+  read(SaveKey);
+  read(FriendsKey);
+  if (known[SaveKey] !== before[SaveKey] || known[FriendsKey] !== before[FriendsKey]) game.CatchUp();
+}
 
 function draw() {
   clearTimeout(timer);
@@ -132,6 +144,7 @@ function draw() {
 
   let state;
   try {
+    catchUp();
     state = game.Frame(ms);
   } catch (error) {
     console.error(error);
@@ -179,13 +192,14 @@ function listen() {
     const [x, y] = turned
       ? [(e.clientY - area.top) / area.height, (area.right - e.clientX) / area.width]
       : [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
+    catchUp();
     game.Tap(Math.floor(x * Width), Math.floor(y * Height));
 
     // Show the answer now, and start it at its beginning.
     goOn();
   });
 
-  $("ask").addEventListener("submit", () => { game.Typed($("ask-text").value); draw(); });
+  $("ask").addEventListener("submit", () => { catchUp(); game.Typed($("ask-text").value); draw(); });
   $("ask-cancel").addEventListener("click", () => $("ask").close());
 
   // The browser's back button goes one step back in the game, and leaves the page from the menu.
@@ -244,25 +258,29 @@ function showNote() {
 
 // ---- Start ----
 
-try {
+// The page has said already that this browser is too old. See index.html.
+if (!window.starting.tooOld) try {
   const { dotnet } = await import("./_framework/dotnet.js");
   const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet
     .withModuleConfig({
-      onDownloadResourceProgress(done, all) { $("done").style.width = `${100 * done / all}%`; }
+      onDownloadResourceProgress(done, all) {
+        $("done").style.width = `${100 * done / all}%`;
+        window.starting.goesOn();
+      }
     })
     .create();
+  window.starting.goesOn();
 
   setModuleImports("page", page);
   await runMain();
   game = (await getAssemblyExports(getConfig().mainAssemblyName)).Fighting_Game.Web.Page;
 
+  window.starting.done();
   $("loading").style.display = "none";
   fit();
   listen();
   goOn();
 } catch (error) {
   console.error(error);
-  fail(typeof WebAssembly === "object"
-    ? "The game could not be loaded. Check the connection and load the page again. An iPhone needs iOS 16.4 or newer."
-    : "This browser is too old for the game. A newer one will do.");
+  fail("The game could not be loaded. Check the connection and load the page again.");
 }

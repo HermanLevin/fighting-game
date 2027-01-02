@@ -47,6 +47,39 @@
   </dialog>
 
   <noscript>This game needs JavaScript.</noscript>
-  <script type="module" src="main.js?v=1040eb36"></script>
+  <script>
+    // Apart from main.js and written the old way, because a browser that is too old may not even read that one.
+    var starting = (function () {
+      var message = document.getElementById("message"), timer = 0;
+
+      // The same two little programs as in .NET's own dotnet.js: without them it will not start.
+      function can(bytes) {
+        try { return WebAssembly.validate(new Uint8Array(bytes)); } catch (e) { return false; }
+      }
+      var exceptions = [0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,16,1,14,0,2,105,31,64,1,3,0,0,11,0,11,26,11];
+      var simd = [0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,15,1,13,0,65,1,253,15,65,2,253,15,253,128,2,11];
+      var tooOld = !can(exceptions) || !can(simd);
+
+      // It may still come, so the bar stays.
+      function wait() {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          message.textContent = "Loading takes longer than usual. Check the connection, or load the page again.";
+        }, 30000);
+      }
+
+      if (tooOld) {
+        document.getElementById("bar").style.display = "none";
+        message.textContent = "This browser is too old for the game. An iPhone or iPad needs iOS 18.4 or newer. Anywhere else, update Chrome, Edge or Firefox.";
+      } else wait();
+
+      return {
+        tooOld: tooOld,
+        goesOn: function () { message.textContent = "Loading..."; wait(); },
+        done: function () { clearTimeout(timer); }
+      };
+    })();
+  </script>
+  <script type="module" src="main.js?v=e73eff92"></script>
 </body>
 </html>
